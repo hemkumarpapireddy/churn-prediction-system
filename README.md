@@ -71,7 +71,17 @@ streamlit run ui/app.py             # frontend, opens at http://localhost:8501
 | `GET /kpis`, `GET /insights` | Numbers behind the dashboard |
 
 ## Screenshots
-[Add: dashboard, predict tab, batch upload results, API docs page]
+### Dashboard
+![Dashboard](screenshots/dashboard.png)
+
+### Single customer prediction
+![Predict tab](screenshots/predict.png)
+
+### Batch upload: risk-ranked call list
+![Batch results](screenshots/batch_results.png)
+
+### API documentation
+![API docs](screenshots/api_docs.png)
 
 ## Project structure
 ```
