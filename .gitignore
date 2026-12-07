@@ -1,0 +1,17 @@
+venv/
+__pycache__/
+*.pyc
+.env
+
+# generated files: anyone can recreate them by running the scripts
+data/raw/*
+data/processed/*
+data/*.xlsx
+database/*
+models/*
+
+# keep the empty folders in the repo
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!database/.gitkeep
+!models/.gitkeep
