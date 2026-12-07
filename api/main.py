@@ -15,7 +15,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from config import DB_PATH, MODEL_PATH  # noqa: E402
 
 # ---------- Settings ----------
-LOW_LIMIT = 0.35      # score below this  -> Low risk
+LOW_LIMIT = 0.50      # score below this  -> Low risk
 HIGH_LIMIT = 0.65     # score at/above    -> High risk, in between -> Medium
 SORTABLE_COLUMNS = {"customerID", "tenure", "MonthlyCharges", "TotalCharges"}
 

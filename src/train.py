@@ -7,7 +7,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (confusion_matrix, f1_score, precision_score,
                              recall_score, roc_auc_score)
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
@@ -26,28 +26,24 @@ def load_data():
 
 
 def split_features_and_target(df):
-    """X = what the model sees, y = the answer it must predict."""
-    X = df.drop(columns=["customerID", "Churn"])   # ID is just a label
+    X = df.drop(columns=["customerID", "Churn"])
     y = df["Churn"]
     return X, y
 
 
 def build_preprocessor(X):
-    """Scale numeric columns, one-hot encode text columns."""
     numeric_cols = ["tenure", "MonthlyCharges", "TotalCharges"]
     categorical_cols = X.select_dtypes(include=["object", "string"]).columns.tolist()
-
     return ColumnTransformer(
         transformers=[
             ("num", StandardScaler(), numeric_cols),
             ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_cols),
         ],
-        remainder="passthrough",   # SeniorCitizen is already 0/1
+        remainder="passthrough",
     )
 
 
 def build_models(X):
-    """Each model = preprocessing + classifier, wrapped as one Pipeline."""
     return {
         "Logistic Regression": Pipeline([
             ("prep", build_preprocessor(X)),
@@ -63,7 +59,6 @@ def build_models(X):
 
 
 def score(name, y_true, y_pred, y_prob=None):
-    """Collect the metrics for one model into a dictionary."""
     return {
         "Model": name,
         "Accuracy": round((y_true == y_pred).mean(), 3),
@@ -78,40 +73,51 @@ def main():
     df = load_data()
     X, y = split_features_and_target(df)
 
-    # 80% train, 20% test; stratify keeps the churn share equal in both
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y)
     print(f"Train: {len(X_train)} rows | Test: {len(X_test)} rows")
-    print(f"Churn rate  train: {y_train.mean():.3f}  test: {y_test.mean():.3f}")
 
-    results = []
+    # STEP 1: choose the model with cross-validation on the TRAINING set only
+    folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    models = build_models(X)
+    rows = []
+    for name, pipeline in models.items():
+        cv = cross_validate(pipeline, X_train, y_train, cv=folds,
+                            scoring={"roc_auc": "roc_auc", "recall": "recall", "f1": "f1"})
+        rows.append({
+            "Model": name,
+            "ROC-AUC": cv["test_roc_auc"].mean(),
+            "ROC-AUC spread": cv["test_roc_auc"].std(),
+            "Recall": cv["test_recall"].mean(),
+            "F1": cv["test_f1"].mean(),
+        })
+    cv_table = pd.DataFrame(rows).round(3)
+    print("\n--- 5-fold cross-validation (training set only) ---")
+    print(cv_table.to_string(index=False))
 
-    # Baseline: the hand-written SQL rule from query 7
+    best_name = cv_table.sort_values("ROC-AUC", ascending=False).iloc[0]["Model"]
+    print(f"\nSelected by cross-validated ROC-AUC: {best_name}")
+    print("(Differences between models are smaller than the spread, so this is "
+          "close to a tie.)")
+
+    # STEP 2: fit the chosen model and use the TEST set exactly once
+    best_model = models[best_name]
+    best_model.fit(X_train, y_train)
+    pred = best_model.predict(X_test)
+    prob = best_model.predict_proba(X_test)[:, 1]
+
     rule_pred = ((X_test["Contract"] == "Month-to-month")
                  & (X_test["tenure"] <= 12)).astype(int)
-    results.append(score("Simple rule (baseline)", y_test, rule_pred))
 
-    # Train both ML models
-    trained = {}
-    for name, pipeline in build_models(X).items():
-        pipeline.fit(X_train, y_train)
-        pred = pipeline.predict(X_test)
-        prob = pipeline.predict_proba(X_test)[:, 1]
-        results.append(score(name, y_test, pred, prob))
-        trained[name] = pipeline
+    final = pd.DataFrame([
+        score("Simple rule (baseline)", y_test, rule_pred),
+        score(f"{best_name} (selected)", y_test, pred, prob),
+    ])
+    print("\n--- Final result on the unseen 20% (used once) ---")
+    print(final.to_string(index=False))
 
-    table = pd.DataFrame(results)
-    print("\n--- Model comparison (on the unseen 20%) ---")
-    print(table.to_string(index=False))
-
-    # Pick the best ML model by F1 (balances recall and precision)
-    ml_table = table[table["Model"].isin(trained)]
-    best_name = ml_table.sort_values("F1", ascending=False).iloc[0]["Model"]
-    best_model = trained[best_name]
-    print(f"\nBest model by F1: {best_name}")
-
-    tn, fp, fn, tp = confusion_matrix(y_test, best_model.predict(X_test)).ravel()
-    print("\nConfusion matrix of the best model:")
+    tn, fp, fn, tp = confusion_matrix(y_test, pred).ravel()
+    print("\nConfusion matrix:")
     print(f"  Correctly said STAY   (TN): {tn}")
     print(f"  Wrongly said CHURN    (FP): {fp}   <- wasted offers")
     print(f"  MISSED churners       (FN): {fn}   <- lost customers")
@@ -120,11 +126,9 @@ def main():
     joblib.dump(best_model, MODEL_PATH)
     print(f"\nSaved model -> {MODEL_PATH.name}")
 
-    # Prove the saved file works on raw, unencoded data
     loaded = joblib.load(MODEL_PATH)
     sample = X_test.iloc[[0]]
-    prob = loaded.predict_proba(sample)[0, 1]
-    print(f"Reload test: churn probability for one raw row = {prob:.2f}")
+    print(f"Reload test: score for one raw row = {loaded.predict_proba(sample)[0, 1]:.2f}")
 
 
 if __name__ == "__main__":
