@@ -40,6 +40,7 @@ The selected model catches 284 of 374 churners and misses 90.
 - Month-to-month contracts churn at 42.7% vs 2.8% for two-year contracts
 - Customers in their first 12 months churn at 47.4% vs 9.5% after 49+ months
 - Electronic-check payers (45.3%) and fiber optic customers (41.9%) churn most
+
 These are associations in the data, not proof of cause.
 
 ## Setup
