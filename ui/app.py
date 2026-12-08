@@ -225,9 +225,15 @@ def predict_tab():
     st.markdown("**Recent predictions**")
     rows = call_api("GET", "/predictions", params={"limit": 10})
     if rows:
-        df = pd.DataFrame(rows)[["Created_at", "Tenure", "Contract", "Internet Service",
-                                 "Payment method", "Monthly charges",
-                                 "Risk score", "Risk level"]]
+        df = pd.DataFrame(rows)[["created_at", "tenure", "contract", "internet_service",
+                                 "payment_method", "monthly_charges",
+                                 "risk_score", "risk_level"]]
+        df=df.rename(columns={
+            "created_at": "Created", "tenure": "Tenure", "contract": "Contract",
+            "internet_service": "Internet service", "payment_method": "Payment method",
+            "monthly_charges": "Monthly charges", "risk_score": "Risk score",
+            "risk_level": "Risk level"
+        })
         st.dataframe(df, width="stretch", hide_index=True)
     else:
         st.info("No predictions yet. Make one above.")
